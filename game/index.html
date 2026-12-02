@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sprout Keeper — a gardening game</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #24501f; font-family: sans-serif; color: #fff8e7; }
+  #wrap { width: 1240px; max-width: 100vw; margin: 0 auto; }
+  #hud { display: flex; gap: 8px; padding: 10px 8px 6px; align-items: stretch; }
+  .pill { background: rgba(0, 0, 0, 0.55); border-radius: 12px; padding: 8px 14px;
+    font-weight: bold; font-size: 20px; line-height: 1.2; white-space: nowrap; }
+  #hud-season { font-size: 19px; }
+  #hud-season small { display: block; font-size: 13px; color: #cfe8b8; font-weight: normal; }
+  #hud-score { flex: 1; text-align: center; font-size: 34px; }
+  #hud-score small { font-size: 16px; color: #ffd54f; }
+  #hud-lives { font-size: 26px; color: #ff8a80; }
+  #quota { padding: 6px 8px 10px; }
+  #quota .bar { height: 14px; background: rgba(0,0,0,0.5); border-radius: 7px; overflow: hidden; }
+  #quota .fill { height: 100%; background: #8fce6e; width: 0%; }
+  #quota .label { font-size: 14px; font-weight: bold; margin-bottom: 4px; }
+  #stage { position: relative; width: 1240px; max-width: 100vw; aspect-ratio: 1240 / 600; }
+  canvas { display: block; width: 100%; height: 100%; background: #5cb84a; }
+  #bottom { display: flex; gap: 8px; padding: 8px; align-items: stretch; flex-wrap: wrap; }
+  .box { background: rgba(0,0,0,0.55); border-radius: 12px; padding: 8px 12px; font-size: 15px; line-height: 1.5; }
+  #calendar { display: flex; gap: 6px; align-items: center; }
+  #calendar .day { width: 30px; height: 30px; border-radius: 8px; background: rgba(255,255,255,0.18);
+    display: flex; align-items: center; justify-content: center; font-weight: bold; }
+  #calendar .day.done { background: #8fce6e; color: #14300f; }
+  #calendar .day.now { background: #ffd54f; color: #3a2a00; }
+  #tools { display: flex; gap: 6px; }
+  .tool { background: #2e5d23; border: 2px solid transparent; color: #fff8e7; border-radius: 10px;
+    padding: 8px 10px; font-size: 15px; font-weight: bold; cursor: pointer; }
+  .tool.active { border-color: #ffd54f; background: #3d7f33; }
+  .panel { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(10, 30, 8, 0.72); text-align: center; padding: 20px; }
+  .panel.show { display: flex; }
+  .panel .card { background: rgba(20, 50, 16, 0.95); border-radius: 18px; padding: 28px 36px;
+    max-width: 640px; border: 3px solid #8fce6e; }
+  .panel h1 { font-size: 46px; margin-bottom: 8px; color: #bfe8a8; }
+  .panel h2 { font-size: 36px; margin-bottom: 10px; color: #ffd54f; }
+  .panel p { font-size: 17px; line-height: 1.6; margin-bottom: 10px; }
+  .panel .keys { font-size: 15px; color: #cfe8b8; }
+  .panel button { font-size: 20px; font-weight: bold; padding: 12px 28px; border-radius: 12px;
+    border: none; background: #8fce6e; color: #14300f; cursor: pointer; margin-top: 8px; }
+  .seed-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 4px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud">
+    <div class="pill" id="hud-season">SEASON 1 · SPRING<small>DAY 1/3</small></div>
+    <div class="pill" id="hud-score">SCORE 0 <small></small></div>
+    <div class="pill" id="hud-lives">♥♥♥</div>
+  </div>
+  <div id="quota">
+    <div class="label" id="quota-label">HARVEST 0/6 — clear the season quota for a bonus</div>
+    <div class="bar"><div class="fill" id="quota-fill"></div></div>
+  </div>
+  <div id="stage">
+    <canvas id="game" width="1240" height="600"></canvas>
+    <div class="panel show" id="panel-title">
+      <div class="card">
+        <h1>Sprout Keeper</h1>
+        <p>Plant it, water it, harvest it — before the slugs eat it.
+        Radish is fast, carrot is steady, pumpkin is slow and rich.
+        Each season pays double for one crop.</p>
+        <p class="keys">Move: WASD / arrows or click a bed · Plant: 1 Radish / 2 Carrot / 3 Pumpkin ·
+        Water: Space · Harvest: H · Spray pest: X · Pause: P · Restart: R</p>
+        <p class="keys">Water carries between days. A golden crop is worth double — and slugs hunt it first.</p>
+        <button id="btn-start">Start planting</button>
+      </div>
+    </div>
+    <div class="panel" id="panel-pause">
+      <div class="card">
+        <h2>PAUSED</h2>
+        <p>The garden waits. Press P to keep growing.</p>
+      </div>
+    </div>
+    <div class="panel" id="panel-over">
+      <div class="card">
+        <h2>GAME OVER</h2>
+        <p id="over-score">Final score 0</p>
+        <p id="over-stats"></p>
+        <p id="over-cause"></p>
+        <button id="btn-restart">Plant again (R)</button>
+      </div>
+    </div>
+  </div>
+  <div id="bottom">
+    <div class="box" id="inv-seeds">SEEDS —</div>
+    <div class="box" id="inv-harvest">HARVEST —</div>
+    <div class="box" id="calendar"></div>
+    <div id="tools">
+      <button class="tool active" data-tool="plant" data-crop="radish">Plant Radish (1)</button>
+      <button class="tool" data-tool="plant" data-crop="carrot">Plant Carrot (2)</button>
+      <button class="tool" data-tool="plant" data-crop="pumpkin">Plant Pumpkin (3)</button>
+      <button class="tool" data-tool="water">Water (Space)</button>
+      <button class="tool" data-tool="harvest">Harvest (H)</button>
+      <button class="tool" data-tool="spray">Spray (X)</button>
+    </div>
+    <div class="box" id="tool-label">TOOL: PLANT RADISH — watering can in hand</div>
+  </div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
